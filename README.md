@@ -110,6 +110,60 @@ A native Rust input lane over UDP, a parallel file engine, hardware video. [How]
 
 ---
 
+## Fork Notice: Phone Microphone Protection (v3.2.1)
+
+This fork starts from upstream TwinDesk `v3.2.1` and adds **default-on phone microphone protection** for Linux and Android while keeping upstream features intact.
+
+### 1. The Phone Microphone Privacy Problem
+
+When TwinDesk connects to an Android device over ADB / Wireless Debugging with phone microphone receive enabled (`audio.micReceive`), the desktop launches `scrcpy-server` via `adb shell app_process ... com.genymobile.scrcpy.Server` with `audio_source=mic`. Because that server runs as `com.android.shell` (UID `2000`), Android activates `RECORD_AUDIO` under **Shell** and displays the OS microphone privacy indicator even when the user only wants screen mirroring, input, notifications, files, or device audio playback.
+
+### 2. How the Protection Works
+
+- **Default-on Linux setting (`audio.disablePhoneMic`)**: `linux/settings.js` normalizes `audio.disablePhoneMic` to `true` by default, including when upgrading from legacy configs that have `audio.micReceive: true`.
+- **Low-level scrcpy enforcement**: `linux/scrcpy.js` blocks microphone-capturing `audio_source` values (`mic`, `mic-unprocessed`, `mic-camcorder`, `mic-voice-recognition`, `voice-call`, `voice-uplink`, `voice-downlink`, `voice-communication`) unless `allowMicAudioSource: true` is explicitly passed.
+- **Linux session, bridge, WebRTC, and PairSync gating**: `linux/phoneview.js`, `linux/phone-bridge.js`, `linux/mesh/phone-bridge.js`, `linux/ipc.js`, `linux/mesh/ipc.js`, `linux/pairsync.js`, and `shared/web/webwire.js` close any phone mic session and block automatic startup, WebRTC `mic` offers, legacy `micReceive: true`, and `pairSync` `mic.in` restoration for phone peers when `disablePhoneMic` is enabled.
+- **Desktop & Android controls without breaking audio playback**: `shared/ui-mic.js` / `shared/lang/en.js` (desktop) and `android/app/src/main/java/com/twindesk/android/{PairSync.kt,Tiles.kt,MainActivity.kt}` (Android `mic.disablePhoneMic`, default `true`) expose a **Disable Phone Microphone** toggle and lock out remote mic-share triggers (`micShare` Quick Settings tile, PairSync `mic` requests). `RECORD_AUDIO` in `AndroidManifest.xml` is preserved because `Sound.kt` relies on Android's `AudioPlaybackCaptureConfiguration` for incoming device audio playback (`audio_source=output` / `AUDIO_SOURCE_REMOTE_SUBMIX`), which does not trigger Shell `RECORD_AUDIO` capture.
+
+### 3. Why It Is Enabled by Default
+
+Disabling phone microphone capture by default ensures ADB/scrcpy sessions never silently invoke `audio_source=mic`, automatically overrides legacy `audio.micReceive: true` settings and saved PairSync state on upgrade, and can be toggled off explicitly only if a user intentionally wants phone microphone streaming.
+
+### 4. Supported Features & Platform Status
+
+- **Preserved features**: Screen mirroring, remote app windows, keyboard/mouse/touch input, clipboard sync, notifications, file transfer, camera streaming, calls, incoming phone audio playback (`audio_source=output`), and desktop-to-desktop microphone sharing.
+- **Implementation status**: Implemented and verified on **Linux + Android 16** (AppImage + custom Android APK). **macOS and Windows implementations are not yet ported** on this branch.
+
+### 5. Build & Testing Instructions
+
+Run the phone-microphone and audio unit tests from the repository root:
+
+```bash
+node shared/test/disable-phone-mic.js
+node shared/test/phone-mic.js
+node shared/test/mic.js
+node shared/test/pairsync.js
+node shared/test/i18n-phone-errors.js
+node shared/test/i18n-mac-features.js
+```
+
+Build the Android APKs (`android/dist/TwinDesk-3.2.1.apk`, `android/dist/TwinDesk-3.2.1-full.apk`):
+
+```bash
+cd android
+./gradlew --no-daemon assembleStandardRelease assembleFullRelease
+```
+
+Build the Linux desktop package (`linux/dist/`):
+
+```bash
+cd linux
+npm install
+npm run dist
+```
+
+---
+
 <a name="download"></a>
 
 # ⬇️ Download
