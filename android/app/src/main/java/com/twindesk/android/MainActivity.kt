@@ -1643,6 +1643,10 @@ private fun SoundPage(core: Core, v: Int) {
         SwitchRow(tr("Play this device’s sound on {name}", "name" to name), soundHint(core), core.sync.get("audio", "out"), first = true) { core.sync.set("audio", "out", it) }
         SoundStart(core)
     }
+    MacCard(tr("Microphone")) {
+        @Suppress("UNUSED_EXPRESSION") v
+        SwitchRow(tr("Disable Phone Microphone"), tr("Blocks the computer from capturing this phone’s microphone"), core.sync.phoneMicDisabled, first = true) { core.sync.setPhoneMicDisabled(it) }
+    }
     Note(tr("Audio from screen sharing plays in the screen view. See Screen › Playback."))
 }
 

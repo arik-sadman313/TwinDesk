@@ -10,26 +10,31 @@
   UI.micCard = function micCard() {
     const t = (...a) => I18n.t(...a);
     const api = UI.api;
+    const disablePhoneMicSw = UI.switch((v) => api.setAudio({ disablePhoneMic: v }), { label: t('Disable Phone Microphone') });
     const sendSw = UI.switch((v) => api.setAudio({ micSend: v }), { label: t('Use {me}’s microphone on {name}') });
     const recvSw = UI.switch((v) => api.setAudio({ micReceive: v }), { label: t('Use {name}’s microphone on {me}') });
     const input = UI.select([{ value: '', label: t('Default microphone') }], (v) => api.setAudio({ micDevice: v }));
     const output = UI.select([{ value: '', label: t('Found by itself') }], (v) => api.setAudio({ micOut: v }));
+    const disablePhoneMicRow = UI.row(t('Disable Phone Microphone'), t('Blocks phone microphone capture and uplink'), [disablePhoneMicSw]);
     const sendRow = UI.row(t('Use {me}’s microphone on {name}'), '', [sendSw]);
     const inRow = UI.row(t('Microphone'), '', [input]);
     const recvRow = UI.row(t('Use {name}’s microphone on {me}'), '', [recvSw]);
     const outRow = UI.row(t('Plays into'), '', [output]);
-    const el = UI.card(t('Microphone'), [sendRow, inRow, recvRow, outRow]);
+    const el = UI.card(t('Microphone'), [disablePhoneMicRow, sendRow, inRow, recvRow, outRow]);
 
     function update(s) {
       const a = s.audio || {};
       const m = a.mic || {};
       const kind = UI.deviceKind(s); // shared/ui-kinds.js: each kind of device says it its own way below
       const phone = kind !== 'computer';
+      const phoneMicOff = a.disablePhoneMic !== false;
+      disablePhoneMicSw.set(phoneMicOff);
       sendSw.set(!!a.micSend);
-      recvSw.set(!!a.micReceive);
+      recvSw.set(phone && phoneMicOff ? false : !!a.micReceive);
+      recvSw.disable(phone && phoneMicOff);
       sendRow.hidden = phone; // a phone takes no microphone from here
       inRow.hidden = !a.micSend || phone;
-      outRow.hidden = !a.micReceive || !!m.linux;
+      outRow.hidden = (phone && phoneMicOff) || !a.micReceive || !!m.linux;
       input.options([{ value: '', label: t('Default microphone') }, ...(m.inputs || []).filter((d) => d.id && d.id !== 'default').map((d) => ({ value: d.id, label: d.label }))]);
       output.options([{ value: '', label: t('Found by itself') }, ...(m.outputs || []).filter((d) => d.id && d.id !== 'default').map((d) => ({ value: d.id, label: d.label }))]);
       input.set(a.micDevice || '');
@@ -40,6 +45,7 @@
           : !m.peerAccepts ? t('Turned off on {device}', { device })
             : m.sending ? t('In use on {device}', { device }) : t('Connecting…'));
       if (kind === 'ios') { // its app captures it (phone.mic.want)
+        if (phoneMicOff) { recvRow.setHint(t('Phone microphone capture is disabled (turn off Disable Phone Microphone above to allow it)')); return; }
         const im = ((s.phone || {}).bridge || {}).iosMic || {};
         const where = m.linux ? t('Apps here pick “TwinDesk Microphone”') : t('Plays into a virtual audio cable (VB-CABLE, BlackHole) when one is installed, else the speakers');
         recvRow.setHint(!a.micReceive ? where
@@ -48,6 +54,7 @@
         return;
       }
       if (kind === 'android') { // through wireless debugging
+        if (phoneMicOff) { recvRow.setHint(t('Phone microphone capture is disabled (turn off Disable Phone Microphone above to allow it)')); return; }
         const ready = ((s.phone || {}).bridge || {}).state === 'ready';
         recvRow.setHint(!ready ? t('Needs wireless debugging (Phone page) and Android 11 or later')
           : m.linux ? t('Apps here pick “TwinDesk Microphone”. Android 11 or later')

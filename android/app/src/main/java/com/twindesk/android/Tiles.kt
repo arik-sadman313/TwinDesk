@@ -182,7 +182,7 @@ fun TilesCard(core: Core) {
             on = { core.adb.camera.on }, state = { if (core.adb.camera.on) tr("On {name}", "name" to name) else tr("Off") }) { core.adb.cameraOnComputer(!core.adb.camera.on) },
         Def("soundShare", tr("Share sound"), Ico.audio, g(0xFFFF6482, 0xFFFF2D55), on = { core.sync.get("audio", "out") },
             state = { if (core.sync.get("audio", "out")) tr("Playing on {name}", "name" to name) else tr("Off") }) { core.sync.set("audio", "out", !core.sync.get("audio", "out")) },
-        Def("micShare", tr("Share mic"), Ico.mic, g(0xFFFFB340, 0xFFFF9500), on = { core.sync.get("mic", "out") },
+        Def("micShare", tr("Share mic"), Ico.mic, g(0xFFFFB340, 0xFFFF9500), has = { !core.sync.phoneMicDisabled }, on = { core.sync.get("mic", "out") },
             state = { if (core.sync.get("mic", "out")) tr("A microphone on {name}", "name" to name) else tr("Off") }) { core.sync.set("mic", "out", !core.sync.get("mic", "out")) },
         Def("notifications", tr("Notifications"), Ico.bell, g(0xFFFF6961, 0xFFFF3B30), state = { tr("Both ways") }) { page("Notifications") },
         // History's own views (History.kt).

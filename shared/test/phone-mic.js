@@ -25,20 +25,31 @@ Module._load = function (id, ...args) {
 for (const p of ['windows', 'mac', 'linux']) {
   const { PhoneViews } = require(path.join(root, p, 'phoneview.js'));
   const opened = [];
+  const settings = { audio: { disablePhoneMic: false } };
   const fake = {
     views: new Map(),
     bridge: { serial: 'phone:5555' },
+    getSettings: () => settings,
     _i18n: () => ({ t: (s) => s }),
     _open(o) { const v = { id: opened.length + 1, ...o }; opened.push(v); this.views.set(v.id, v); },
     close(id) { this.views.delete(id); },
   };
   const mic = PhoneViews.prototype.mic;
+  if (p === 'linux') {
+    settings.audio.disablePhoneMic = true;
+    mic.call(fake, true, '');
+    assert.strictEqual(opened.length, 0, p + ': blocked when disablePhoneMic is true');
+    settings.audio.disablePhoneMic = false;
+  }
   mic.call(fake, true, '');
   assert.strictEqual(opened.length, 1, p + ': on opens it');
   const v = opened[0];
   assert.strictEqual(v.kind, 'mic');
   assert.strictEqual(v.hidden, true, p + ': hidden');
-  assert.deepStrictEqual(v.opts, { video: false, audio: true, control: false, audioSource: 'mic' }, p + ': the phone microphone, audio only');
+  const expectedOpts = p === 'linux'
+    ? { video: false, audio: true, control: false, audioSource: 'mic', allowMicAudioSource: true }
+    : { video: false, audio: true, control: false, audioSource: 'mic' };
+  assert.deepStrictEqual(v.opts, expectedOpts, p + ': the phone microphone, audio only');
   mic.call(fake, true, '');
   assert.strictEqual(opened.length, 1, p + ': on again: the same one');
   mic.call(fake, true, 'cable-id');
@@ -64,6 +75,10 @@ Module._load = load;
 
 for (const f of ['windows/phone-bridge.js', 'mac/phone-bridge.js', 'linux/phone-bridge.js', 'windows/mesh/phone-bridge.js', 'mac/mesh/phone-bridge.js', 'linux/mesh/phone-bridge.js']) {
   const s = fs.readFileSync(path.join(root, f), 'utf8');
-  assert.ok(/this\.views\.mic\(isPhone\(c\) && adb && !!audio\.micReceive, audio\.micOut \|\| ''\)/.test(s), f + ': asks for the phone microphone');
+  if (f.startsWith('linux/')) {
+    assert.ok(/this\.views\.mic\(isPhone\(c\) && adb && phoneMicAllowed && !!audio\.micReceive, audio\.micOut \|\| ''\)/.test(s), f + ': gates phone microphone on disablePhoneMic');
+  } else {
+    assert.ok(/this\.views\.mic\(isPhone\(c\) && adb && !!audio\.micReceive, audio\.micOut \|\| ''\)/.test(s), f + ': asks for the phone microphone');
+  }
 }
 console.log('phone-mic: ok');

@@ -145,7 +145,9 @@ function normalize(s) {
       phoneMedia: bool(audio.phoneMedia, false),
       phoneBt: bool(audio.phoneBt, false),
       // Microphone (shared/mic.js): this computer's to the other (micSend), the other's here (micReceive),
-      // off until turned on; micDevice: the microphone sent, micOut: where the other's plays ('' = found)
+      // off until turned on; disablePhoneMic: blocks phone mic capture/uplink (on by default);
+      // micDevice: the microphone sent, micOut: where the other's plays ('' = found)
+      disablePhoneMic: bool(audio.disablePhoneMic, true),
       micSend: bool(audio.micSend, false),
       micReceive: bool(audio.micReceive, false),
       micDevice: typeof audio.micDevice === 'string' ? audio.micDevice.slice(0, 200) : '',

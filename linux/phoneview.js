@@ -26,6 +26,11 @@ let nextId = 1;
 let quitting = false; // a camera's window hides on close, but not on quit
 app.on('before-quit', () => { quitting = true; });
 
+const isPhoneMicDisabled = (getSettings) => {
+  const audio = (typeof getSettings === 'function' && getSettings().audio) || {};
+  return audio.disablePhoneMic !== false;
+};
+
 class PhoneViews extends EventEmitter {
   constructor({ bridge, phone, getSettings, server, fileSend }) {
     super();
@@ -86,16 +91,25 @@ class PhoneViews extends EventEmitter {
     } else if (!on && open) this.close(open.id);
   }
 
+  get phoneMicDisabled() {
+    return isPhoneMicDisabled(this.getSettings);
+  }
+
   // The phone's microphone as a microphone here (Audio › Microphone, Android 11 or later): an
   // audio-only session capturing the phone's mic, in a hidden window that plays it into the
   // TwinDesk Microphone (Linux) or a virtual audio cable (phoneview-renderer.js picks it).
+  // Blocked whenever Disable Phone Microphone is enabled (the default).
   mic(on, out = '') {
     const open = [...this.views.values()].find((v) => v.kind === 'mic' && !v.net);
-    if (open && on && open.sink !== out) this.close(open.id); // another output picked: start again
-    else if (open && on) return;
-    if (on && this.bridge.serial) {
-      this._open({ kind: 'mic', title: this._i18n().t('Phone microphone'), titleKey: 'Phone microphone', width: 200, height: 100, hidden: true, sink: out, opts: { video: false, audio: true, control: false, audioSource: 'mic' } });
-    } else if (!on && open) this.close(open.id);
+    if (isPhoneMicDisabled(this.getSettings) || !on) {
+      if (open) this.close(open.id);
+      return;
+    }
+    if (open && open.sink !== out) this.close(open.id); // another output picked: start again
+    else if (open) return;
+    if (this.bridge.serial) {
+      this._open({ kind: 'mic', title: this._i18n().t('Phone microphone'), titleKey: 'Phone microphone', width: 200, height: 100, hidden: true, sink: out, opts: { video: false, audio: true, control: false, audioSource: 'mic', allowMicAudioSource: true } });
+    }
   }
 
   // The phone's sound captured by the phone itself (no wireless debugging, phone-bridge.js): a
@@ -110,10 +124,13 @@ class PhoneViews extends EventEmitter {
   // Android one above, fed what comes through the session (netMicAudio) instead of an adb session.
   netMic(on, out = '') {
     const open = [...this.views.values()].find((v) => v.kind === 'mic' && v.net);
-    if (open && on && open.sink !== out) this.close(open.id);
-    else if (open && on) return;
-    if (on) this._open({ kind: 'mic', net: true, title: this._i18n().t('Phone microphone'), titleKey: 'Phone microphone', width: 200, height: 100, hidden: true, sink: out });
-    else if (open) this.close(open.id);
+    if (isPhoneMicDisabled(this.getSettings) || !on) {
+      if (open) this.close(open.id);
+      return;
+    }
+    if (open && open.sink !== out) this.close(open.id);
+    else if (open) return;
+    this._open({ kind: 'mic', net: true, title: this._i18n().t('Phone microphone'), titleKey: 'Phone microphone', width: 200, height: 100, hidden: true, sink: out });
   }
 
   netMicAudio(m) {
@@ -329,6 +346,7 @@ class PhoneViews extends EventEmitter {
   }
 
   _open({ kind, app, title, titleKey = '', titleName = '', width, height, opts, hidden = false, sink = '', native = false, net = false }) {
+    if (kind === 'mic' && isPhoneMicDisabled(this.getSettings)) return;
     if (!this.bridge.serial && kind !== 'netsound' && !net && !native) {
       // Wireless debugging not up yet (just on Wi-Fi after Bluetooth): main.js opens it once it is.
       if (kind !== 'mic' && this.onNoAdb && this.onNoAdb({ kind, app, title, titleKey, titleName, width, height, opts, hidden })) return;

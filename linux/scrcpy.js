@@ -45,6 +45,12 @@ const pushed = new Map(); // serial -> the push of the jar (one per run, shared 
 const relayPushed = new Map(); // serial -> the push of the relay
 // Only a phone on wireless debugging (adb connect's "1.2.3.4:5555") has an address to reach directly.
 const directHost = (serial) => { const m = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(String(serial)); return m ? m[1] : null; };
+// Microphone-capturing scrcpy audio sources; blocked unless explicitly allowed by Disable Phone Microphone = false.
+const MIC_AUDIO_SOURCES = new Set([
+  'mic', 'mic-unprocessed', 'mic-camcorder', 'mic-voice-recognition',
+  'voice-call', 'voice-uplink', 'voice-downlink', 'voice-communication',
+]);
+const isMicAudioSource = (src) => typeof src === 'string' && MIC_AUDIO_SOURCES.has(src.trim().toLowerCase());
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const localError = (messageKey, messageVars = {}) => Object.assign(
@@ -71,6 +77,9 @@ class Session extends EventEmitter {
 
   async start() {
     const { adb, serial, opts } = this;
+    if (opts.audio && isMicAudioSource(opts.audioSource) && opts.allowMicAudioSource !== true) {
+      throw localError('Phone microphone capture is disabled');
+    }
     // Two sessions starting together must not push over a jar the other is already running.
     if (!pushed.has(serial)) pushed.set(serial, adb.push(serial, adb.server, DEVICE_JAR));
     const r = await pushed.get(serial);
@@ -108,7 +117,12 @@ class Session extends EventEmitter {
     if (opts.video && opts.videoBitRate) args.push(`video_bit_rate=${opts.videoBitRate | 0}`);
     // KEY_LATENCY 1: the encoder hands each frame out before taking the next; KEY_PRIORITY 0: realtime.
     if (opts.video && opts.lowLatency) args.push('video_codec_options=latency=1,priority=0');
-    if (opts.audio && opts.audioSource && opts.audioSource !== 'output') args.push(`audio_source=${opts.audioSource}`);
+    if (opts.audio && opts.audioSource && opts.audioSource !== 'output') {
+      if (isMicAudioSource(opts.audioSource) && opts.allowMicAudioSource !== true) {
+        throw localError('Phone microphone capture is disabled');
+      }
+      args.push(`audio_source=${opts.audioSource}`);
+    }
     // An app's own display: no Android taskbar or status bar on it, only the app (the window has Back).
     if (opts.newDisplay != null) args.push(`new_display=${opts.newDisplay}`, 'vd_system_decorations=false');
     if (opts.flex) args.push('flex_display=true');

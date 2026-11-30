@@ -41,7 +41,20 @@ class PairSync(core: Core) : Feature(core) {
         core.store.setPrefsString("value.$key", v.toString())
     }
 
+    val phoneMicDisabled get() = core.store.flag("mic.disablePhoneMic", true)
+
+    fun setPhoneMicDisabled(disabled: Boolean) {
+        core.store.setFlag("mic.disablePhoneMic", disabled)
+        if (disabled) {
+            core.store.setFlag("mic.send", false)
+            core.send(msg(Proto.T.PAIR_SYNC, "feature" to "mic", "dir" to "out", "on" to false))
+            remember()
+        }
+        core.changed()
+    }
+
     fun get(feature: String, dir: String): Boolean {
+        if (feature == "mic" && dir == "out" && phoneMicDisabled) return false
         if (feature == "rezume") return core.rezume.opt(if (dir == "out") "send" else "receive")
         val (o, i) = keys.getValue(feature)
         return core.store.flag(if (dir == "out") o else i, false) // on only when saved on
@@ -49,6 +62,7 @@ class PairSync(core: Core) : Feature(core) {
 
     // The person flipped a switch here: tell the computer, which follows.
     fun set(feature: String, dir: String, on: Boolean) {
+        if (feature == "mic" && dir == "out" && on && phoneMicDisabled) return
         apply(feature, dir, on)
         core.send(msg(Proto.T.PAIR_SYNC, "feature" to feature, "dir" to dir, "on" to on))
         remember()
@@ -57,6 +71,10 @@ class PairSync(core: Core) : Feature(core) {
     private fun apply(feature: String, dir: String, on: Boolean) {
         val (o, i) = keys[feature] ?: return
         val key = if (dir == "out") o else i
+        if (feature == "mic" && dir == "out" && phoneMicDisabled) {
+            core.store.setFlag(key, false)
+            return
+        }
         if (get(feature, dir) == on) return
         if (feature == "rezume") {
             core.rezume.set(if (dir == "out") "send" else "receive", on, sync = false)
@@ -73,6 +91,7 @@ class PairSync(core: Core) : Feature(core) {
     }
 
     override fun onWelcome(host: Host) {
+        if (phoneMicDisabled) core.store.setFlag("mic.send", false)
         core.store.pairSync(host.id)?.let { saved ->
             // ReZume isn't restored: the computer hosts, and its values come right after this.
             for (f in keys.keys - "rezume") saved.optJSONObject(f)?.let { v ->

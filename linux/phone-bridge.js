@@ -248,8 +248,9 @@ class PhoneBridge extends EventEmitter {
     const net = isPhone(c) && c.transport !== 'ble' && ((want && viaNet) || !!this.views.nativeScreenSound);
     this.views.sound(want && adb && !net);
     const audio = this.getSettings().audio || {};
-    this.views.mic(isPhone(c) && adb && !!audio.micReceive, audio.micOut || ''); // the phone's microphone, here
-    const iosMic = !!c && c.os === P.OS.IOS && c.transport !== 'ble' && !!audio.micReceive;
+    const phoneMicAllowed = audio.disablePhoneMic === false;
+    this.views.mic(isPhone(c) && adb && phoneMicAllowed && !!audio.micReceive, audio.micOut || ''); // the phone's microphone, here
+    const iosMic = !!c && c.os === P.OS.IOS && c.transport !== 'ble' && phoneMicAllowed && !!audio.micReceive;
     this.views.netMic(iosMic, audio.micOut || '');
     if (iosMic !== this.iosMic.asked) {
       this.iosMic.asked = iosMic;
@@ -660,8 +661,9 @@ class PhoneBridge extends EventEmitter {
     const c = this.server.current;
     if (!isPhone(c)) return false;
     const audio = this.getSettings().audio || {};
+    const phoneMicAllowed = audio.disablePhoneMic === false;
     const views = this.views ? this.views.list() : [];
-    const adbOnly = views.some((v) => v.kind === 'app' || v.kind === 'camera') || !!audio.micReceive
+    const adbOnly = views.some((v) => v.kind === 'app' || v.kind === 'camera') || (phoneMicAllowed && !!audio.micReceive)
       || !!(this.install && this.install.state === 'installing')
       || (this.mirrorVia === 'adb' && views.some((v) => v.kind === 'screen'));
     return Modes.need({ ph: this.getSettings().phone, known: this.known.has(c.deviceId), setup: this.setup, adbOnly });

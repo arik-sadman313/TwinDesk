@@ -78,6 +78,10 @@ class PairSync {
     }
   }
 
+  _phoneMicBlocked(peerOs) {
+    return P.isPhoneOs(peerOs) && !(this.settings && this.settings.audio && this.settings.audio.disablePhoneMic === false);
+  }
+
   _valuesForPeer(peerId) {
     const phone = !!(this.peerOs && P.isPhoneOs(this.peerOs(peerId)));
     return Object.fromEntries(Object.entries(VALUES).filter(([, d]) => (phone || !d.phone) && (!d.feature || this.features[d.feature])));
@@ -85,18 +89,20 @@ class PairSync {
 
   _wireToSaved(m, peerId) {
     const vals = this._valuesForPeer(peerId);
+    const blockMic = this.peerOs && this._phoneMicBlocked(this.peerOs(peerId));
     if (vals[m.key] && vals[m.key].allowed.includes(m.value)) return { values: { [m.key]: m.value } };
     if (m.all && typeof m.all === 'object') {
       const mine = { values: {} };
       for (const [k, d] of Object.entries(vals)) if (m.all.values && d.allowed.includes(m.all.values[k])) mine.values[k] = m.all.values[k];
       for (const f of Object.keys(this.features)) {
         const v = m.all[f];
-        if (v && typeof v === 'object') mine[f] = { out: v.in, in: v.out };
+        if (v && typeof v === 'object') mine[f] = { out: v.in, in: blockMic && f === 'mic' ? false : v.out };
       }
       return mine;
     }
     if (this.features[m.feature] && (m.dir === 'out' || m.dir === 'in') && typeof m.on === 'boolean') {
-      return { [m.feature]: { [m.dir === 'out' ? 'in' : 'out']: m.on } };
+      const dir = m.dir === 'out' ? 'in' : 'out';
+      return { [m.feature]: { [dir]: blockMic && m.feature === 'mic' && dir === 'in' ? false : m.on } };
     }
     return null;
   }
@@ -125,22 +131,27 @@ class PairSync {
     if (this.peerRole && this.peerRole(peerId) !== 'guest') return;
     const saved = this.settings.pairSync[peerId];
     if (!saved) return;
-    this.bus.send(peerId, { t: T.PAIR_SYNC, all: saved });
+    const payload = this.peerOs && this._phoneMicBlocked(this.peerOs(peerId)) && saved.mic
+      ? { ...saved, mic: { ...saved.mic, in: false } }
+      : saved;
+    this.bus.send(peerId, { t: T.PAIR_SYNC, all: payload });
   }
 
   _applySync(m) {
     const vals = this._values();
+    const blockMic = this._phoneMicBlocked(this.link.peerOs);
     if (vals[m.key] && vals[m.key].allowed.includes(m.value)) return this._adopt({ values: { [m.key]: m.value } });
     if (m.all && typeof m.all === 'object') {
       const mine = { values: {} };
       for (const [k, d] of Object.entries(vals)) if (m.all.values && d.allowed.includes(m.all.values[k])) mine.values[k] = m.all.values[k];
       for (const f of Object.keys(this.features)) {
         const v = m.all[f];
-        if (v && typeof v === 'object') mine[f] = { out: v.in, in: v.out }; // their in = our out
+        if (v && typeof v === 'object') mine[f] = { out: v.in, in: blockMic && f === 'mic' ? false : v.out }; // their in = our out
       }
       this._adopt(mine);
     } else if (this.features[m.feature] && (m.dir === 'out' || m.dir === 'in') && typeof m.on === 'boolean') {
-      this._adopt({ [m.feature]: { [m.dir === 'out' ? 'in' : 'out']: m.on } });
+      const dir = m.dir === 'out' ? 'in' : 'out';
+      this._adopt({ [m.feature]: { [dir]: blockMic && m.feature === 'mic' && dir === 'in' ? false : m.on } });
     }
   }
 
@@ -149,6 +160,7 @@ class PairSync {
   // both ways stuck off (turning it off on the other side did that): they come back on, once.
   _restorable(saved) {
     const { rezume, ...rest } = saved;
+    if (this._phoneMicBlocked(this.link.peerOs) && rest.mic) rest.mic = { ...rest.mic, in: false };
     if (rest.values) {
       const { rezume: on, ...values } = rest.values;
       rest.values = values;
@@ -170,6 +182,7 @@ class PairSync {
 
   // A direction's value: undefined where this side has no such switch.
   _get(d, dir) {
+    if (d === this.features.mic && dir === 'in' && this._phoneMicBlocked(this.link.peerOs)) return false;
     const p = d[dir];
     const sec = p && this.settings[p[0]];
     if (!sec || typeof sec !== 'object') return undefined;
@@ -199,6 +212,7 @@ class PairSync {
       const d = this.features[f];
       if (f === 'values' || !d || !v) continue;
       for (const dir of ['out', 'in']) {
+        if (f === 'mic' && dir === 'in' && v[dir] === true && this._phoneMicBlocked(this.link.peerOs)) continue;
         if (typeof v[dir] !== 'boolean' || typeof now[f][dir] !== 'boolean' || now[f][dir] === v[dir]) continue;
         const [section, key] = d[dir];
         now[f][dir] = v[dir];

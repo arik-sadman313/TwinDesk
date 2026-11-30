@@ -75,7 +75,7 @@ function startWeb(o) {
   const camRecv = new WebRecv({
     allowed: (kind) => {
       if (kind === 'cam' && cfg().camera === false) return t('Camera is off for web devices on {name}', { name: o.self().name });
-      if (kind === 'mic' && cfg().mic === false) return t('Microphone is off for web devices on {name}', { name: o.self().name });
+      if (kind === 'mic' && (cfg().mic === false || (o.settings().audio && o.settings().audio.disablePhoneMic !== false))) return t('Microphone is off for web devices on {name}', { name: o.self().name });
       if (kind === 'cam' && o.vcam) { try { o.vcam(); } catch (_) {} }
       return '';
     },
